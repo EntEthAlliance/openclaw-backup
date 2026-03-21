@@ -34,7 +34,7 @@ This scopes the key to one repo only — it has no access to anything else on yo
 
 ```bash
 # Clone this tool repo (anywhere you like)
-git clone git@github.com:AlexeyKrasnoperov/openclaw-backup.git ~/openclaw-backup
+git clone https://github.com/AlexeyKrasnoperov/openclaw-backup.git ~/openclaw-backup
 cd ~/openclaw-backup
 
 chmod +x setup.sh
