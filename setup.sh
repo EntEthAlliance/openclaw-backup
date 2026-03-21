@@ -46,7 +46,8 @@ done
 # Test SSH connectivity if using SSH remote
 if [[ "$REMOTE_URL" == *:* ]] && [[ "$REMOTE_URL" != https://* ]]; then
   SSH_HOST="${REMOTE_URL%%:*}"
-  if ! ssh -T "$SSH_HOST" 2>&1 | grep -qi "successfully authenticated"; then
+  ssh_output=$(ssh -T "$SSH_HOST" 2>&1 || true)
+  if ! echo "$ssh_output" | grep -qi "successfully authenticated"; then
     echo "ERROR: SSH authentication to '$SSH_HOST' failed."
     echo "       Check your SSH key and ~/.ssh/config"
     exit 1
