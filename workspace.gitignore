@@ -1,0 +1,58 @@
+# === Secrets & credentials ===
+*.env
+*.env.*
+.env
+.secret
+*.secret
+*.key
+*.pem
+*.p12
+*.pfx
+*.keystore
+*.jks
+*.token
+*_token
+*_TOKEN
+*.credentials
+credentials.json
+service-account*.json
+**/secrets/
+
+# === SSH / GPG ===
+id_rsa*
+id_ed25519*
+*.pub
+*.gpg
+*.asc
+
+# === OS / editor junk ===
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+.vscode/
+.idea/
+
+# === Runtime / caches ===
+node_modules/
+__pycache__/
+*.pyc
+.cache/
+.tmp/
+tmp/
+venv/
+.venv/
+*.egg-info/
+
+# === Databases (may be written mid-transaction, unsafe to backup via git) ===
+*.sqlite
+*.sqlite3
+*.db
+*.db-shm
+*.db-wal
+
+# === Backup infrastructure ===
+backup.lock
+backup.log
+backup.log.old

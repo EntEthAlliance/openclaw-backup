@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# OpenClaw backup — runs from cron, commits and pushes workspace changes
+# No sudo, no auto-install, no magic. Fails loud if something is wrong.
+
+WORKSPACE_DIR="${HOME}/.openclaw/workspace"
+STATE_DIR="${HOME}/.openclaw/backup"
+LOG="${STATE_DIR}/backup.log"
+LOCKFILE="${STATE_DIR}/backup.lock"
+MAX_LOG_BYTES=1048576   # 1 MB
+PUSH_TIMEOUT=120        # seconds
+
+ts() { date -u '+%Y-%m-%dT%H:%M:%SZ'; }
+
+log_error() { echo "$(ts) ERROR: $1" >> "$LOG"; }
+
+mkdir -p "$STATE_DIR"
+
+# --- Log rotation ---
+if [ -f "$LOG" ]; then
+  log_size=$(stat -c%s "$LOG" 2>/dev/null || stat -f%z "$LOG" 2>/dev/null || echo 0)
+  if [ "$log_size" -gt "$MAX_LOG_BYTES" ]; then
+    mv "$LOG" "$LOG.old"
+  fi
+fi
+
+# --- Pre-flight ---
+if ! command -v git >/dev/null 2>&1; then
+  log_error "git not in PATH"
+  exit 1
+fi
+
+if [ ! -d "$WORKSPACE_DIR/.git" ]; then
+  log_error "$WORKSPACE_DIR is not a git repo — run setup.sh first"
+  exit 1
+fi
+
+# --- PID lock ---
+if [ -f "$LOCKFILE" ]; then
+  old_pid=$(cat "$LOCKFILE" 2>/dev/null || echo "")
+  if [ -n "$old_pid" ] && kill -0 "$old_pid" 2>/dev/null; then
+    echo "$(ts) SKIP: previous run (PID $old_pid) still active" >> "$LOG"
+    exit 0
+  fi
+  rm -f "$LOCKFILE"
+fi
+echo "$$" > "$LOCKFILE"
+trap 'rm -f "$LOCKFILE"' EXIT
+
+# --- Commit & push ---
+# cd guard: check existence explicitly (set -e would kill us before the || block)
+if [ ! -d "$WORKSPACE_DIR" ]; then
+  log_error "$WORKSPACE_DIR disappeared after pre-flight check"
+  exit 1
+fi
+cd "$WORKSPACE_DIR"
+
+# Clean up stale index.lock from a previous crashed run
+if [ -f .git/index.lock ]; then
+  log_error "stale .git/index.lock found — removing"
+  rm -f .git/index.lock
+fi
+
+if ! git add -A >> "$LOG" 2>&1; then
+  log_error "git add failed"
+  exit 1
+fi
+
+if git diff --cached --quiet; then
+  # Nothing new to stage — but check for unpushed commits from a previous failed push
+  if git log origin/main..HEAD --oneline 2>/dev/null | grep -q .; then
+    echo "$(ts) Retrying push of previously committed changes..." >> "$LOG"
+  else
+    exit 0
+  fi
+else
+  git commit -m "backup $(ts)" >> "$LOG" 2>&1
+fi
+
+# Push with timeout to prevent hung cron jobs.
+# `timeout` is coreutils — present on Linux, not on macOS by default.
+# If timeout is missing, push without it (better than not pushing at all).
+if command -v timeout >/dev/null 2>&1; then
+  if ! timeout "$PUSH_TIMEOUT" git push origin main >> "$LOG" 2>&1; then
+    log_error "push failed or timed out after ${PUSH_TIMEOUT}s"
+    exit 1
+  fi
+else
+  if ! git push origin main >> "$LOG" 2>&1; then
+    log_error "push failed"
+    exit 1
+  fi
+fi
+
+echo "$(ts) OK" >> "$LOG"
