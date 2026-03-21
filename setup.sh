@@ -9,7 +9,7 @@ set -euo pipefail
 # ============================================================
 REMOTE_URL="${1:-}"
 CRON_FREQUENCY="${2:-60}"  # minutes, default 60
-WORKSPACE_DIR="${HOME}/.openclaw/workspace"
+OPENCLAW_DIR="${HOME}/.openclaw"
 BACKUP_SCRIPT_DIR="${HOME}/.openclaw/backup"
 
 # ============================================================
@@ -53,7 +53,7 @@ if [[ "$REMOTE_URL" == *:* ]] && [[ "$REMOTE_URL" != https://* ]]; then
 fi
 
 echo "    Remote:      $REMOTE_URL"
-echo "    Workspace:   $WORKSPACE_DIR"
+echo "    Directory:   $OPENCLAW_DIR"
 echo "    Frequency:   every ${CRON_FREQUENCY} min"
 echo ""
 read -rp "Proceed? [y/N] " confirm
@@ -63,16 +63,16 @@ if [[ ! "$confirm" =~ ^[Yy]$ ]]; then
 fi
 
 # ============================================================
-# 1. Initialize git in workspace
+# 1. Initialize git in OpenClaw directory
 # ============================================================
-echo "==> Initializing workspace..."
+echo "==> Initializing OpenClaw directory..."
 
-mkdir -p "$WORKSPACE_DIR"
-if [ ! -d "$WORKSPACE_DIR" ]; then
-  echo "ERROR: failed to create $WORKSPACE_DIR"
+mkdir -p "$OPENCLAW_DIR"
+if [ ! -d "$OPENCLAW_DIR" ]; then
+  echo "ERROR: failed to create $OPENCLAW_DIR"
   exit 1
 fi
-cd "$WORKSPACE_DIR"
+cd "$OPENCLAW_DIR"
 
 if [ ! -d .git ]; then
   git init
@@ -90,14 +90,14 @@ else
 fi
 
 # ============================================================
-# 2. Copy .gitignore into workspace
+# 2. Copy .gitignore into OpenClaw directory
 # ============================================================
 echo "==> Installing .gitignore..."
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 GITIGNORE_TEMPLATE="$SCRIPT_DIR/workspace.gitignore"
 if [ -f "$GITIGNORE_TEMPLATE" ]; then
-  cp "$GITIGNORE_TEMPLATE" "$WORKSPACE_DIR/.gitignore"
+  cp "$GITIGNORE_TEMPLATE" "$OPENCLAW_DIR/.gitignore"
   echo "    Copied workspace.gitignore → .gitignore"
 else
   echo "    WARNING: workspace.gitignore not found next to setup.sh — create .gitignore manually!"

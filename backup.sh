@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# OpenClaw backup — runs from cron, commits and pushes workspace changes
+# OpenClaw backup — runs from cron, commits and pushes OpenClaw config changes
 # No sudo, no auto-install, no magic. Fails loud if something is wrong.
 
-WORKSPACE_DIR="${HOME}/.openclaw/workspace"
+OPENCLAW_DIR="${HOME}/.openclaw"
 STATE_DIR="${HOME}/.openclaw/backup"
 LOG="${STATE_DIR}/backup.log"
 LOCKFILE="${STATE_DIR}/backup.lock"
@@ -31,8 +31,8 @@ if ! command -v git >/dev/null 2>&1; then
   exit 1
 fi
 
-if [ ! -d "$WORKSPACE_DIR/.git" ]; then
-  log_error "$WORKSPACE_DIR is not a git repo — run setup.sh first"
+if [ ! -d "$OPENCLAW_DIR/.git" ]; then
+  log_error "$OPENCLAW_DIR is not a git repo — run setup.sh first"
   exit 1
 fi
 
@@ -50,11 +50,11 @@ trap 'rm -f "$LOCKFILE"' EXIT
 
 # --- Commit & push ---
 # cd guard: check existence explicitly (set -e would kill us before the || block)
-if [ ! -d "$WORKSPACE_DIR" ]; then
-  log_error "$WORKSPACE_DIR disappeared after pre-flight check"
+if [ ! -d "$OPENCLAW_DIR" ]; then
+  log_error "$OPENCLAW_DIR disappeared after pre-flight check"
   exit 1
 fi
-cd "$WORKSPACE_DIR"
+cd "$OPENCLAW_DIR"
 
 # Clean up stale index.lock from a previous crashed run
 if [ -f .git/index.lock ]; then

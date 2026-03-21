@@ -52,7 +52,10 @@ venv/
 *.db-shm
 *.db-wal
 
-# === Backup infrastructure ===
-backup.lock
-backup.log
-backup.log.old
+# === Logs ===
+*.log
+*.log.*
+*.log-*
+
+# === Backup infrastructure (lives inside ~/.openclaw but shouldn't be backed up) ===
+backup/
