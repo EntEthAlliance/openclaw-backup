@@ -75,8 +75,7 @@ fi
 cd "$OPENCLAW_DIR"
 
 if [ ! -d .git ]; then
-  git init
-  git branch -M main
+  git init -b main
 fi
 
 git config user.name "openclaw-backup-bot"
