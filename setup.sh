@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # OpenClaw backup setup — run once to provision backup infrastructure
-# Prerequisites: git, crontab, SSH key added to GitHub
+# Prerequisites: git, rsync, crontab, SSH key added to GitHub
 
 # ============================================================
 # Config
@@ -36,14 +36,14 @@ fi
 # ============================================================
 echo "==> Checking prerequisites..."
 
-for cmd in git crontab; do
+for cmd in git rsync crontab; do
   if ! command -v "$cmd" >/dev/null 2>&1; then
     echo "ERROR: '$cmd' is not installed. Install it first."
     exit 1
   fi
 done
 
-# Test SSH connectivity if using SSH remote (user@host:path or alias:path)
+# Test SSH connectivity if using SSH remote
 if [[ "$REMOTE_URL" == *:* ]] && [[ "$REMOTE_URL" != https://* ]]; then
   SSH_HOST="${REMOTE_URL%%:*}"
   if ! ssh -T "$SSH_HOST" 2>&1 | grep -qi "successfully authenticated"; then
@@ -66,7 +66,7 @@ fi
 # ============================================================
 # 1. Initialize git in OpenClaw directory
 # ============================================================
-echo "==> Initializing OpenClaw directory..."
+echo "==> Initializing backup repo..."
 
 mkdir -p "$OPENCLAW_DIR"
 if [ ! -d "$OPENCLAW_DIR" ]; then
@@ -90,7 +90,7 @@ else
 fi
 
 # ============================================================
-# 2. Copy .gitignore into OpenClaw directory
+# 2. Copy .gitignore
 # ============================================================
 echo "==> Installing .gitignore..."
 
@@ -118,11 +118,11 @@ else
 fi
 
 # ============================================================
-# 4. Sync with remote, then initial commit & push
+# 4. Create initial workspace snapshot & commit
 # ============================================================
 echo "==> Initial commit..."
 
-# Fetch remote state first (before committing locally)
+# Fetch remote state first
 if git ls-remote origin main >/dev/null 2>&1; then
   echo "    Remote has existing commits, syncing..."
   git fetch origin main
@@ -130,6 +130,14 @@ if git ls-remote origin main >/dev/null 2>&1; then
     echo "ERROR: cannot fast-forward merge remote. Resolve manually."
     exit 1
   fi
+fi
+
+# Snapshot workspace without .git
+SNAPSHOT_DIR="${OPENCLAW_DIR}/workspace-snapshot"
+rm -rf "$SNAPSHOT_DIR"
+if [ -d workspace ]; then
+  rsync -a --exclude=.git workspace/ "$SNAPSHOT_DIR/"
+  echo "    Snapshotted workspace → workspace-snapshot"
 fi
 
 git add -A
@@ -148,12 +156,15 @@ fi
 if [ "$NEED_PUSH" = true ]; then
   if ! git push -u origin main; then
     echo "ERROR: initial push failed. Fix the issue before cron is installed."
+    rm -rf "$SNAPSHOT_DIR"
     exit 1
   fi
   echo "    Pushed to $REMOTE_URL"
 else
   echo "    Already in sync with remote."
 fi
+
+rm -rf "$SNAPSHOT_DIR"
 
 # ============================================================
 # 5. Install cron job

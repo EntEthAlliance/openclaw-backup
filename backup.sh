@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# OpenClaw backup — runs from cron, commits and pushes OpenClaw config changes
+# OpenClaw backup — runs from cron, commits and pushes ~/.openclaw changes
+# Snapshots workspace/ (which has its own .git) into workspace-snapshot/
 # No sudo, no auto-install, no magic. Fails loud if something is wrong.
 
 OPENCLAW_DIR="${HOME}/.openclaw"
 STATE_DIR="${HOME}/.openclaw/backup"
 LOG="${STATE_DIR}/backup.log"
 LOCKFILE="${STATE_DIR}/backup.lock"
+SNAPSHOT_DIR="${OPENCLAW_DIR}/workspace-snapshot"
 MAX_LOG_BYTES=1048576   # 1 MB
 PUSH_TIMEOUT=120        # seconds
 
@@ -26,10 +28,12 @@ if [ -f "$LOG" ]; then
 fi
 
 # --- Pre-flight ---
-if ! command -v git >/dev/null 2>&1; then
-  log_error "git not in PATH"
-  exit 1
-fi
+for cmd in git rsync; do
+  if ! command -v "$cmd" >/dev/null 2>&1; then
+    log_error "$cmd not in PATH"
+    exit 1
+  fi
+done
 
 if [ ! -d "$OPENCLAW_DIR/.git" ]; then
   log_error "$OPENCLAW_DIR is not a git repo — run setup.sh first"
@@ -46,10 +50,9 @@ if [ -f "$LOCKFILE" ]; then
   rm -f "$LOCKFILE"
 fi
 echo "$$" > "$LOCKFILE"
-trap 'rm -f "$LOCKFILE"' EXIT
+trap 'rm -f "$LOCKFILE"; rm -rf "$SNAPSHOT_DIR"' EXIT
 
-# --- Commit & push ---
-# cd guard: check existence explicitly (set -e would kill us before the || block)
+# --- Snapshot workspace (without its .git) ---
 if [ ! -d "$OPENCLAW_DIR" ]; then
   log_error "$OPENCLAW_DIR disappeared after pre-flight check"
   exit 1
@@ -62,13 +65,21 @@ if [ -f .git/index.lock ]; then
   rm -f .git/index.lock
 fi
 
+# Clean up stale snapshot from a previous crashed run
+rm -rf "$SNAPSHOT_DIR"
+
+if [ -d workspace ]; then
+  rsync -a --delete --exclude=.git workspace/ "$SNAPSHOT_DIR/"
+fi
+
+# --- Commit & push ---
 if ! git add -A >> "$LOG" 2>&1; then
   log_error "git add failed"
   exit 1
 fi
 
 if git diff --cached --quiet; then
-  # Nothing new to stage — but check for unpushed commits from a previous failed push
+  # Nothing new — but check for unpushed commits from a previous failed push
   if git log origin/main..HEAD --oneline 2>/dev/null | grep -q .; then
     echo "$(ts) Retrying push of previously committed changes..." >> "$LOG"
   else
@@ -78,9 +89,7 @@ else
   git commit -m "backup $(ts)" >> "$LOG" 2>&1
 fi
 
-# Push with timeout to prevent hung cron jobs.
-# `timeout` is coreutils — present on Linux, not on macOS by default.
-# If timeout is missing, push without it (better than not pushing at all).
+# Push with timeout to prevent hung cron jobs
 if command -v timeout >/dev/null 2>&1; then
   if ! timeout "$PUSH_TIMEOUT" git push origin main >> "$LOG" 2>&1; then
     log_error "push failed or timed out after ${PUSH_TIMEOUT}s"

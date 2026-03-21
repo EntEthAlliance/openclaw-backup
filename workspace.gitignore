@@ -1,3 +1,9 @@
+# === OpenClaw workspace (has its own .git, backed up via workspace-snapshot/) ===
+workspace/
+
+# === Backup infrastructure ===
+backup/
+
 # === Secrets & credentials ===
 *.env
 *.env.*
@@ -45,7 +51,7 @@ venv/
 .venv/
 *.egg-info/
 
-# === Databases (may be written mid-transaction, unsafe to backup via git) ===
+# === Databases ===
 *.sqlite
 *.sqlite3
 *.db
@@ -56,6 +62,3 @@ venv/
 *.log
 *.log.*
 *.log-*
-
-# === Backup infrastructure (lives inside ~/.openclaw but shouldn't be backed up) ===
-backup/
