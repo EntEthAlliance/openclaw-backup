@@ -11,6 +11,7 @@ REMOTE_URL="${1:-}"
 CRON_FREQUENCY="${2:-60}"  # minutes, default 60
 OPENCLAW_DIR="${HOME}/.openclaw"
 BACKUP_SCRIPT_DIR="${HOME}/.openclaw/backup"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
 # ============================================================
 # Input validation
@@ -93,7 +94,6 @@ fi
 # ============================================================
 echo "==> Installing .gitignore..."
 
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 GITIGNORE_TEMPLATE="$SCRIPT_DIR/workspace.gitignore"
 if [ -f "$GITIGNORE_TEMPLATE" ]; then
   cp "$GITIGNORE_TEMPLATE" "$OPENCLAW_DIR/.gitignore"
