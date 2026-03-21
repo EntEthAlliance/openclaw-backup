@@ -123,8 +123,8 @@ fi
 # ============================================================
 echo "==> Initial commit..."
 
-# Fetch remote state first
-if git ls-remote origin main >/dev/null 2>&1; then
+# Fetch remote state first (only if remote has a main branch)
+if git ls-remote origin main 2>/dev/null | grep -q main; then
   echo "    Remote has existing commits, syncing..."
   git fetch origin main
   if ! git merge --ff-only origin/main; then
