@@ -146,7 +146,12 @@ git add -A
 NEED_PUSH=false
 if git diff --cached --quiet; then
   echo "    Nothing new to commit."
-  if git log origin/main..HEAD --oneline 2>/dev/null | grep -q .; then
+  if git rev-parse --verify origin/main >/dev/null 2>&1; then
+    if git log origin/main..HEAD --oneline 2>/dev/null | grep -q .; then
+      NEED_PUSH=true
+    fi
+  elif git log --oneline -1 >/dev/null 2>&1; then
+    # origin/main doesn't exist but we have local commits
     NEED_PUSH=true
   fi
 else

@@ -79,9 +79,17 @@ if ! git add -A >> "$LOG" 2>&1; then
 fi
 
 if git diff --cached --quiet; then
-  # Nothing new — but check for unpushed commits from a previous failed push
-  if git log origin/main..HEAD --oneline 2>/dev/null | grep -q .; then
-    echo "$(ts) Retrying push of previously committed changes..." >> "$LOG"
+  # Nothing new to stage — check if there are unpushed commits
+  if git rev-parse --verify origin/main >/dev/null 2>&1; then
+    # origin/main exists — compare
+    if git log origin/main..HEAD --oneline 2>/dev/null | grep -q .; then
+      echo "$(ts) Retrying push of previously committed changes..." >> "$LOG"
+    else
+      exit 0
+    fi
+  elif git log --oneline -1 >/dev/null 2>&1; then
+    # origin/main doesn't exist but we have local commits — need to push
+    echo "$(ts) Remote not yet initialized, pushing..." >> "$LOG"
   else
     exit 0
   fi
