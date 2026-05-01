@@ -43,6 +43,29 @@ for cmd in git rsync crontab; do
   fi
 done
 
+# gitleaks is a soft dependency — warn and prompt rather than hard-fail,
+# so the operator makes a conscious choice about content-level scanning.
+if command -v gitleaks >/dev/null 2>&1; then
+  GITLEAKS_AVAILABLE=true
+  echo "    gitleaks:    $(gitleaks version 2>/dev/null | head -1 || echo present)"
+else
+  GITLEAKS_AVAILABLE=false
+  echo ""
+  echo "WARNING: 'gitleaks' is not installed."
+  echo "  Without it, this tool can only block files NAMED like secrets"
+  echo "  (*.key, *.env, *.token, credentials.json) — it cannot detect"
+  echo "  API keys, tokens, or credentials pasted INTO file contents."
+  echo ""
+  echo "  Install:  brew install gitleaks   (macOS)"
+  echo "            https://github.com/gitleaks/gitleaks/releases   (Linux)"
+  echo ""
+  read -rp "Continue setup without gitleaks? [y/N] " gl_confirm
+  if [[ ! "$gl_confirm" =~ ^[Yy]$ ]]; then
+    echo "Aborted. Install gitleaks and re-run."
+    exit 1
+  fi
+fi
+
 # Test SSH connectivity if using SSH remote
 if [[ "$REMOTE_URL" == *:* ]] && [[ "$REMOTE_URL" != https://* ]]; then
   SSH_HOST="${REMOTE_URL%%:*}"
@@ -142,6 +165,20 @@ if [ -d workspace ]; then
 fi
 
 git add -A
+
+# Content-level secret scan on the initial commit. Hard-fail here: the
+# initial push seeds remote history, so a leak now is much harder to clean
+# up later than aborting setup.
+if [ "$GITLEAKS_AVAILABLE" = true ] && ! git diff --cached --quiet; then
+  echo "    Scanning staged content with gitleaks..."
+  if ! gitleaks protect --staged --redact --no-banner; then
+    echo "ERROR: gitleaks detected potential secrets in staged content."
+    echo "       Remove them from ~/.openclaw/ and re-run setup."
+    git reset >/dev/null 2>&1 || true
+    rm -rf "$SNAPSHOT_DIR"
+    exit 1
+  fi
+fi
 
 NEED_PUSH=false
 if git diff --cached --quiet; then

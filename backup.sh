@@ -35,6 +35,14 @@ for cmd in git rsync; do
   fi
 done
 
+# gitleaks is a soft dependency: warn but do not fail if absent
+if command -v gitleaks >/dev/null 2>&1; then
+  GITLEAKS_AVAILABLE=true
+else
+  GITLEAKS_AVAILABLE=false
+  echo "$(ts) WARNING: gitleaks not installed — content-level secret scan skipped" >> "$LOG"
+fi
+
 if [ ! -d "$OPENCLAW_DIR/.git" ]; then
   log_error "$OPENCLAW_DIR is not a git repo — run setup.sh first"
   exit 1
@@ -76,6 +84,18 @@ fi
 if ! git add -A >> "$LOG" 2>&1; then
   log_error "git add failed"
   exit 1
+fi
+
+# --- Content-level secret scan ---
+# Filename-based .gitignore cannot catch secrets pasted INTO file contents.
+# gitleaks protect --staged inspects staged hunks and blocks the commit on
+# any finding. Findings are redacted in the log.
+if [ "$GITLEAKS_AVAILABLE" = true ] && ! git diff --cached --quiet; then
+  if ! gitleaks protect --staged --redact --no-banner >> "$LOG" 2>&1; then
+    log_error "gitleaks detected potential secrets in staged content — aborting"
+    git reset >> "$LOG" 2>&1 || true
+    exit 1
+  fi
 fi
 
 if git diff --cached --quiet; then

@@ -9,6 +9,9 @@ in `~/.openclaw/` is tracked directly.
 ## Prerequisites
 
 - `git`, `rsync`, `crontab`
+- [`gitleaks`](https://github.com/gitleaks/gitleaks) — strongly recommended
+  for content-level secret scanning before each commit (install with
+  `brew install gitleaks` on macOS, or grab a release binary on Linux)
 - A private GitHub repo for your backups (create it via github.com)
 
 ## SSH setup (deploy key)
@@ -65,10 +68,45 @@ This way OpenClaw's own `.git` in workspace is never touched.
 ## Security notes
 
 - `.gitignore` blocks secrets, credentials, databases, logs
+- `gitleaks protect --staged` runs before every commit (see below)
 - No `sudo`, no auto-install
 - Push timeout (120s) prevents hung cron jobs
 - PID lock prevents overlapping runs
 - SSH deploy key scoped to one repo
+
+## Secret scanning (gitleaks)
+
+`.gitignore` only blocks files **named** like secrets (`*.key`, `*.env`,
+`*.token`, `credentials.json`). It cannot redact secrets pasted **into** file
+contents — API keys, tokens, mnemonic phrases, or credentials sitting inline
+in conversation text or config files. For confidential workflows (executive
+notes, competitor-collaboration discussions, IPR-sensitive material) that
+gap matters, so `backup.sh` and `setup.sh` run [`gitleaks`](https://github.com/gitleaks/gitleaks)
+on staged content before each commit.
+
+| State | Result |
+| --- | --- |
+| `gitleaks` installed, no leaks | Backup commits & pushes normally |
+| `gitleaks` installed, leak detected | Backup aborts, redacted findings logged, staged changes reset |
+| `gitleaks` not installed | Backup proceeds with a `WARNING` line in the log; `setup.sh` prompts before continuing |
+
+Findings are always **redacted** in the log (`--redact`) so the leaked value
+itself never gets written to disk a second time. If a scan trips:
+
+1. Open `~/.openclaw/backup/backup.log` to see which file and rule fired.
+2. Remove or rotate the secret in `~/.openclaw/`.
+3. Re-run `~/.openclaw/backup/backup.sh` manually to confirm the next run
+   passes; cron will pick up from there.
+
+Install:
+
+```bash
+# macOS
+brew install gitleaks
+
+# Linux — release binaries
+# https://github.com/gitleaks/gitleaks/releases
+```
 
 ## Restore
 
